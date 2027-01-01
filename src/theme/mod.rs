@@ -52,9 +52,6 @@ pub mod colors {
 
 /// Dimensões e layout
 pub mod layout {
-    /// Altura da barra de título
-    pub const TITLEBAR_HEIGHT: u32 = 32;
-
     /// Altura da breadcrumb
     pub const BREADCRUMB_HEIGHT: u32 = 32;
 

@@ -9,22 +9,9 @@ use crate::theme::{colors, layout};
 
 use super::drawing::{draw_text, fill_rect, hline};
 
-/// Desenha a barra de título
-pub fn draw_titlebar(buf: &mut [u32], w: u32, _h: u32, title: &str) {
-    // Fundo
-    fill_rect(buf, w, 0, 0, w, layout::TITLEBAR_HEIGHT, colors::TITLEBAR);
-
-    // Título centralizado
-    let text_x = (w / 2).saturating_sub((title.len() as u32 * 8) / 2);
-    draw_text(buf, w, text_x, 12, title, colors::TITLEBAR_TEXT);
-
-    // Linha separadora
-    hline(buf, w, 0, layout::TITLEBAR_HEIGHT - 1, w, colors::BORDER);
-}
-
 /// Desenha a breadcrumb (caminho atual)
 pub fn draw_breadcrumb(buf: &mut [u32], w: u32, _h: u32, path: &str) {
-    let y = layout::TITLEBAR_HEIGHT;
+    let y = 0;
 
     // Fundo
     fill_rect(
@@ -64,7 +51,7 @@ pub fn draw_file_grid(
     selected: Option<usize>,
     scroll_offset: usize,
 ) {
-    let start_y = layout::TITLEBAR_HEIGHT + layout::BREADCRUMB_HEIGHT;
+    let start_y = layout::BREADCRUMB_HEIGHT;
     let item_h = layout::ITEM_HEIGHT;
     let max_visible = ((h - start_y) / item_h) as usize;
 

@@ -10,7 +10,7 @@ use redpowder::window::Window;
 
 use crate::fs::{list_directory, FileEntry};
 use crate::theme::colors;
-use crate::ui::{draw_breadcrumb, draw_file_grid, draw_titlebar};
+use crate::ui::{draw_breadcrumb, draw_file_grid};
 
 /// Estado do explorador
 pub struct Explorer {
@@ -135,9 +135,6 @@ impl Explorer {
             *pixel = colors::BACKGROUND;
         }
 
-        // Desenhar barra de título
-        draw_titlebar(buf, w, h, "Index - File Explorer");
-
         // Desenhar breadcrumb/caminho
         draw_breadcrumb(buf, w, h, &self.current_path);
 
@@ -171,11 +168,17 @@ impl Explorer {
     fn process_events(&mut self) {
         use redpowder::event::{event_type, Event};
 
-        // Coletar eventos primeiro para evitar borrow múltiplo
-        let events: alloc::vec::Vec<_> = self.window.poll_events().collect();
-
-        for event in events {
+        while let Some(event) = self.window.next_event() {
             match event {
+                Event::Close => {
+                    let _ = self.window.destroy();
+                    redpowder::process::exit(0);
+                }
+                Event::Resize(size) => {
+                    self.width = size.width;
+                    self.height = size.height;
+                    self.dirty = true;
+                }
                 Event::Input(input) => match input.event_type {
                     event_type::KEY_DOWN => {
                         let key = input.param1;
@@ -231,6 +234,7 @@ impl Explorer {
             // Escape - fechar
             1 => {
                 println!("[Index] Fechando...");
+                let _ = self.window.destroy();
                 redpowder::process::exit(0);
             }
             _ => {}
@@ -239,13 +243,13 @@ impl Explorer {
 
     /// Trata clique do mouse
     fn handle_click(&mut self, x: i32, y: i32) {
-        // Área do grid começa após titlebar (32px) e breadcrumb (32px)
-        let content_y = 64;
-        let item_height = 48;
+        use crate::theme::layout;
+        let content_y = layout::BREADCRUMB_HEIGHT as i32;
+        let item_height = layout::ITEM_HEIGHT;
 
         if y < content_y {
             // Clique na breadcrumb - voltar
-            if y >= 32 && y < 64 && x < 40 {
+            if y >= 0 && x < 40 {
                 self.navigate_up();
             }
             return;
