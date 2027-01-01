@@ -18,7 +18,7 @@ test = false
 bench = false
 
 [dependencies]
-redpowder = { path = "../../../redpowder" }
+redpowder = { path = "../../../sdk/redpowder" }
 
 [profile.release]
 panic = "abort"
