@@ -1,48 +1,37 @@
-//! # Explorer
-//!
-//! Lógica principal do explorador de arquivos.
+//! Estado, navegação e entrada do explorador.
 
 use alloc::string::String;
 use alloc::vec::Vec;
-use redpowder::println;
+use redpowder::fs::File;
 use redpowder::syscall::SysResult;
 use redpowder::window::Window;
 
 use crate::fs::{list_directory, FileEntry};
-use crate::theme::colors;
-use crate::ui::{draw_breadcrumb, draw_file_grid};
+use crate::theme::layout;
+use crate::ui::draw_explorer;
 
-/// Estado do explorador
+const FOLDER_ICON_PATH: &str = "/apps/system/index/assets/folder.argb";
+const FOLDER_ICON_SIDE: usize = 32;
+const DOUBLE_CLICK_MS: u64 = 450;
+
 pub struct Explorer {
-    /// Janela principal
     window: Window,
-    /// Caminho atual
     current_path: String,
-    /// Entradas do diretório atual
     entries: Vec<FileEntry>,
-    /// Largura da janela
     width: u32,
-    /// Altura da janela
     height: u32,
-    /// Item selecionado (índice)
     selected: Option<usize>,
-    /// Offset de scroll
     scroll_offset: usize,
-    /// Precisa redesenhar
+    folder_icon: Option<Vec<u32>>,
+    last_click: Option<(usize, u64)>,
     dirty: bool,
 }
 
 impl Explorer {
-    /// Cria novo explorador
     pub fn new() -> SysResult<Self> {
-        let width = 800;
-        let height = 600;
-
-        // Criar janela
-        let window = Window::create(100, 50, width, height, "Index")?;
-
-        println!("[Index] Janela criada: {}x{}", width, height);
-
+        let width = 960;
+        let height = 640;
+        let window = Window::create(90, 44, width, height, "Index")?;
         let mut explorer = Self {
             window,
             current_path: String::from("/"),
@@ -51,123 +40,147 @@ impl Explorer {
             height,
             selected: None,
             scroll_offset: 0,
+            folder_icon: Self::load_folder_icon(),
+            last_click: None,
             dirty: true,
         };
-
-        // Carregar diretório inicial
         explorer.load_directory();
-
         Ok(explorer)
     }
 
-    /// Carrega o diretório atual
-    fn load_directory(&mut self) {
-        println!("[Index] Carregando: {}", self.current_path);
+    fn load_folder_icon() -> Option<Vec<u32>> {
+        let file = File::open(FOLDER_ICON_PATH).ok()?;
+        let mut raw = [0u8; FOLDER_ICON_SIDE * FOLDER_ICON_SIDE * 4];
+        file.read_exact(&mut raw).ok()?;
+        Some(
+            raw.chunks_exact(4)
+                .map(|pixel| u32::from_le_bytes([pixel[0], pixel[1], pixel[2], pixel[3]]))
+                .collect(),
+        )
+    }
 
+    fn load_directory(&mut self) {
         match list_directory(&self.current_path) {
             Ok(entries) => {
                 self.entries = entries;
                 self.selected = None;
                 self.scroll_offset = 0;
+                self.last_click = None;
                 self.dirty = true;
-                println!("[Index] {} entradas encontradas", self.entries.len());
             }
-            Err(e) => {
-                println!("[Index] Erro ao listar: {:?}", e);
+            Err(error) => {
+                redpowder::println!("[Index] Falha ao listar {}: {:?}", self.current_path, error);
                 self.entries.clear();
+                self.selected = None;
+                self.scroll_offset = 0;
+                self.dirty = true;
             }
         }
     }
 
-    /// Navega para um diretório
     fn navigate_to(&mut self, path: &str) {
-        self.current_path = String::from(path);
-        self.load_directory();
+        let normalized = normalize_path(path);
+        if normalized == self.current_path {
+            return;
+        }
+        match list_directory(&normalized) {
+            Ok(entries) => {
+                self.current_path = normalized;
+                self.entries = entries;
+                self.selected = None;
+                self.scroll_offset = 0;
+                self.last_click = None;
+                self.dirty = true;
+            }
+            Err(error) => {
+                redpowder::println!("[Index] Falha ao abrir {}: {:?}", normalized, error);
+            }
+        }
     }
 
-    /// Navega para o diretório pai
     fn navigate_up(&mut self) {
         if self.current_path == "/" {
             return;
         }
-
-        // Encontrar última /
-        if let Some(pos) = self.current_path.rfind('/') {
-            if pos == 0 {
-                self.current_path = String::from("/");
-            } else {
-                self.current_path = String::from(&self.current_path[..pos]);
-            }
-            self.load_directory();
-        }
+        let parent = self.current_path.rfind('/').unwrap_or(0);
+        let path = if parent == 0 {
+            String::from("/")
+        } else {
+            String::from(&self.current_path[..parent])
+        };
+        self.navigate_to(&path);
     }
 
-    /// Entra no item selecionado
-    fn enter_selected(&mut self) {
-        if let Some(idx) = self.selected {
-            if idx < self.entries.len() {
-                let entry = &self.entries[idx];
-
-                if entry.is_directory {
-                    // Navegar para o diretório
-                    let new_path = if self.current_path == "/" {
-                        alloc::format!("/{}", entry.name)
-                    } else {
-                        alloc::format!("{}/{}", self.current_path, entry.name)
-                    };
-                    self.navigate_to(&new_path);
+    fn enter_entry(&mut self, index: usize) {
+        if let Some(entry) = self.entries.get(index) {
+            if entry.is_directory {
+                let path = if self.current_path == "/" {
+                    alloc::format!("/{}", entry.name)
                 } else {
-                    // TODO: Abrir arquivo ou executar
-                    println!("[Index] Arquivo: {}", entry.name);
-                }
+                    alloc::format!("{}/{}", self.current_path, entry.name)
+                };
+                self.navigate_to(&path);
+            } else {
+                redpowder::println!("[Index] Arquivo selecionado: {}", entry.name);
             }
         }
     }
 
-    /// Redesenha a interface
-    fn redraw(&mut self) {
-        let buf = self.window.buffer();
-        let w = self.width;
-        let h = self.height;
+    fn visible_rows(&self) -> usize {
+        let reserved = layout::TOOLBAR_HEIGHT + layout::LIST_HEADER_HEIGHT + layout::STATUS_HEIGHT;
+        self.height.saturating_sub(reserved) as usize / layout::ROW_HEIGHT as usize
+    }
 
-        // Limpar fundo
-        for pixel in buf.iter_mut() {
-            *pixel = colors::BACKGROUND;
+    fn max_scroll(&self) -> usize {
+        self.entries.len().saturating_sub(self.visible_rows())
+    }
+
+    fn set_scroll(&mut self, offset: usize) {
+        let next = offset.min(self.max_scroll());
+        if self.scroll_offset != next {
+            self.scroll_offset = next;
+            self.dirty = true;
         }
+    }
 
-        // Desenhar breadcrumb/caminho
-        draw_breadcrumb(buf, w, h, &self.current_path);
+    fn keep_selection_visible(&mut self) {
+        let visible = self.visible_rows().max(1);
+        if let Some(index) = self.selected {
+            if index < self.scroll_offset {
+                self.set_scroll(index);
+            } else if index >= self.scroll_offset + visible {
+                self.set_scroll(index + 1 - visible);
+            }
+        }
+    }
 
-        // Desenhar grid de arquivos
-        draw_file_grid(buf, w, h, &self.entries, self.selected, self.scroll_offset);
-
-        // Apresentar
+    fn redraw(&mut self) {
+        draw_explorer(
+            self.window.buffer(),
+            self.width,
+            self.height,
+            &self.current_path,
+            &self.entries,
+            self.selected,
+            self.scroll_offset,
+            self.folder_icon.as_deref(),
+        );
         let _ = self.window.present();
     }
 
-    /// Loop principal
     pub fn run(&mut self) -> ! {
-        println!("[Index] Entrando no loop principal...");
-
         loop {
-            // Processar eventos
             self.process_events();
-
-            // Redesenhar se necessário
             if self.dirty {
                 self.redraw();
                 self.dirty = false;
             }
-
-            // Throttle
             let _ = redpowder::time::sleep(16);
         }
     }
 
-    /// Processa eventos de input
     fn process_events(&mut self) {
         use redpowder::event::{event_type, Event};
-
         while let Some(event) = self.window.next_event() {
             match event {
                 Event::Close => {
@@ -177,63 +190,56 @@ impl Explorer {
                 Event::Resize(size) => {
                     self.width = size.width;
                     self.height = size.height;
+                    self.set_scroll(self.scroll_offset);
                     self.dirty = true;
                 }
-                Event::Input(input) => match input.event_type {
-                    event_type::KEY_DOWN => {
-                        let key = input.param1;
-                        self.handle_key(key);
-                    }
-                    event_type::MOUSE_DOWN => {
-                        let x = input.param1 as i32;
-                        let y = (input.param2 >> 16) as i32;
+                Event::Input(input) if input.event_type == event_type::KEY_DOWN => {
+                    self.handle_key(input.param1);
+                }
+                Event::Input(input) if input.event_type == event_type::MOUSE_DOWN => {
+                    let x = input.param1 as i32;
+                    let y = (input.param2 >> 16) as u16 as i32;
+                    let buttons = input.param2 & 0xffff;
+                    if buttons & 0x01 != 0 {
                         self.handle_click(x, y);
                     }
-                    _ => {}
-                },
+                }
                 _ => {}
             }
         }
     }
 
-    /// Trata tecla pressionada
     fn handle_key(&mut self, key: u32) {
         match key {
-            // Backspace - voltar
-            14 => {
-                self.navigate_up();
-            }
-            // Enter - entrar
+            14 => self.navigate_up(),
             28 => {
-                self.enter_selected();
+                if let Some(index) = self.selected {
+                    self.enter_entry(index);
+                }
             }
-            // Seta para cima
             72 => {
-                if let Some(idx) = self.selected {
-                    if idx > 0 {
-                        self.selected = Some(idx - 1);
-                        self.dirty = true;
-                    }
+                if let Some(index) = self.selected {
+                    self.selected = Some(index.saturating_sub(1));
                 } else if !self.entries.is_empty() {
                     self.selected = Some(0);
-                    self.dirty = true;
                 }
+                self.keep_selection_visible();
+                self.dirty = true;
             }
-            // Seta para baixo
             80 => {
-                if let Some(idx) = self.selected {
-                    if idx + 1 < self.entries.len() {
-                        self.selected = Some(idx + 1);
-                        self.dirty = true;
+                if let Some(index) = self.selected {
+                    if index + 1 < self.entries.len() {
+                        self.selected = Some(index + 1);
                     }
                 } else if !self.entries.is_empty() {
                     self.selected = Some(0);
-                    self.dirty = true;
                 }
+                self.keep_selection_visible();
+                self.dirty = true;
             }
-            // Escape - fechar
+            73 => self.set_scroll(self.scroll_offset.saturating_sub(self.visible_rows().max(1))),
+            81 => self.set_scroll(self.scroll_offset + self.visible_rows().max(1)),
             1 => {
-                println!("[Index] Fechando...");
                 let _ = self.window.destroy();
                 redpowder::process::exit(0);
             }
@@ -241,32 +247,89 @@ impl Explorer {
         }
     }
 
-    /// Trata clique do mouse
     fn handle_click(&mut self, x: i32, y: i32) {
-        use crate::theme::layout;
-        let content_y = layout::BREADCRUMB_HEIGHT as i32;
-        let item_height = layout::ITEM_HEIGHT;
-
-        if y < content_y {
-            // Clique na breadcrumb - voltar
-            if y >= 0 && x < 40 {
+        if y < 0 || x < 0 {
+            return;
+        }
+        let x = x as u32;
+        let y = y as u32;
+        if y < layout::TOOLBAR_HEIGHT {
+            if x < 42 {
                 self.navigate_up();
+            } else if x < 84 {
+                self.navigate_to("/");
             }
             return;
         }
 
-        // Calcular item clicado
-        let relative_y = (y - content_y) as usize;
-        let idx = self.scroll_offset + relative_y / item_height as usize;
+        let list_right = self.width.saturating_sub(layout::SCROLLBAR_WIDTH);
+        if x >= list_right {
+            let offset = scrollbar_click(
+                y,
+                self.height,
+                self.entries.len(),
+                self.visible_rows(),
+            );
+            self.set_scroll(offset);
+            return;
+        }
 
-        if idx < self.entries.len() {
-            if self.selected == Some(idx) {
-                // Duplo clique - entrar
-                self.enter_selected();
-            } else {
-                self.selected = Some(idx);
-                self.dirty = true;
+        let list_y = layout::TOOLBAR_HEIGHT + layout::LIST_HEADER_HEIGHT;
+        if y < list_y || y >= self.height.saturating_sub(layout::STATUS_HEIGHT) {
+            return;
+        }
+        let index = self.scroll_offset + ((y - list_y) / layout::ROW_HEIGHT) as usize;
+        if index >= self.entries.len() {
+            return;
+        }
+
+        let now = redpowder::time::clock().ok();
+        let is_double = match (self.last_click, now) {
+            (Some((previous, when)), Some(now)) => {
+                previous == index && now.saturating_sub(when) <= DOUBLE_CLICK_MS
             }
+            _ => false,
+        };
+        if is_double {
+            self.last_click = None;
+            self.enter_entry(index);
+        } else {
+            self.selected = Some(index);
+            self.last_click = now.map(|when| (index, when));
+            self.dirty = true;
         }
     }
+}
+
+fn scrollbar_click(y: u32, height: u32, count: usize, visible: usize) -> usize {
+    let top = layout::TOOLBAR_HEIGHT + layout::LIST_HEADER_HEIGHT;
+    let bottom = height.saturating_sub(layout::STATUS_HEIGHT);
+    let track = bottom.saturating_sub(top).max(1);
+    let max_scroll = count.saturating_sub(visible);
+    if y <= top {
+        return 0;
+    }
+    if y >= bottom {
+        return max_scroll;
+    }
+    let position = ((y - top) as u64 * max_scroll as u64 / track as u64) as usize;
+    position
+}
+
+fn normalize_path(path: &str) -> String {
+    if path.is_empty() || path == "/" {
+        return String::from("/");
+    }
+    let mut result = String::new();
+    for part in path.split('/').filter(|part| !part.is_empty() && *part != ".") {
+        if part == ".." {
+            if let Some(pos) = result.rfind('/') {
+                result.truncate(pos);
+            }
+        } else {
+            result.push('/');
+            result.push_str(part);
+        }
+    }
+    if result.is_empty() { String::from("/") } else { result }
 }

@@ -21,6 +21,12 @@ pub fn list_directory(path: &str) -> SysResult<Vec<FileEntry>> {
                 // Copiar nome
                 let name = String::from(de.name());
 
+                // Alguns filesystems expõem os atalhos POSIX implicitamente.
+                // A navegação própria do Index cuida do diretório pai.
+                if name == "." || name == ".." {
+                    continue;
+                }
+
                 // Determinar se é diretório
                 let is_directory = de.file_type() == FileType::Directory;
 

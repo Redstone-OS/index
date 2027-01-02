@@ -1,72 +1,31 @@
-//! # Theme
-//!
-//! Cores e estilos visuais do Index.
+//! Paleta e dimensões do explorador.
 
-/// Paleta de cores
 pub mod colors {
-    /// Fundo da janela
-    pub const BACKGROUND: u32 = 0xFF1E1E2E;
-
-    /// Fundo da barra de título
-    pub const TITLEBAR: u32 = 0xFF11111B;
-
-    /// Texto da barra de título
-    pub const TITLEBAR_TEXT: u32 = 0xFFCDD6F4;
-
-    /// Fundo da breadcrumb
-    pub const BREADCRUMB_BG: u32 = 0xFF181825;
-
-    /// Texto da breadcrumb
-    pub const BREADCRUMB_TEXT: u32 = 0xFF89B4FA;
-
-    /// Fundo de item normal
-    pub const ITEM_BG: u32 = 0xFF1E1E2E;
-
-    /// Fundo de item selecionado
-    pub const ITEM_SELECTED: u32 = 0xFF313244;
-
-    /// Fundo de item hover
-    pub const ITEM_HOVER: u32 = 0xFF45475A;
-
-    /// Texto de item (nome)
-    pub const ITEM_TEXT: u32 = 0xFFCDD6F4;
-
-    /// Texto secundário (tamanho, etc)
-    pub const ITEM_TEXT_SECONDARY: u32 = 0xFF6C7086;
-
-    /// Cor de ícone de pasta
-    pub const ICON_FOLDER: u32 = 0xFFF9E2AF;
-
-    /// Cor de ícone de arquivo
-    pub const ICON_FILE: u32 = 0xFF89B4FA;
-
-    /// Cor de ícone de executável
-    pub const ICON_EXECUTABLE: u32 = 0xFFA6E3A1;
-
-    /// Borda/separador
+    pub const WINDOW_BG: u32 = 0xFF1E1E2E;
+    pub const TOOLBAR_BG: u32 = 0xFF181825;
+    pub const ADDRESS_BG: u32 = 0xFF11111B;
+    pub const BUTTON_BG: u32 = 0xFF313244;
+    pub const HEADER_BG: u32 = 0xFF242436;
+    pub const STATUS_BG: u32 = 0xFF181825;
+    pub const ROW_SELECTED: u32 = 0xFF34364A;
+    pub const ROW_BORDER: u32 = 0xFF2B2D3D;
+    pub const SCROLL_TRACK: u32 = 0xFF181825;
+    pub const SCROLL_THUMB: u32 = 0xFF585B70;
+    pub const TEXT: u32 = 0xFFCDD6F4;
+    pub const TEXT_SECONDARY: u32 = 0xFFA6ADC8;
+    pub const MUTED: u32 = 0xFF7F849C;
+    pub const ACCENT: u32 = 0xFF89B4FA;
     pub const BORDER: u32 = 0xFF45475A;
-
-    /// Botão de voltar
-    pub const BACK_BUTTON: u32 = 0xFF89B4FA;
+    pub const FOLDER: u32 = 0xFFF9E2AF;
+    pub const FILE: u32 = 0xFF89B4FA;
+    pub const EXECUTABLE: u32 = 0xFFA6E3A1;
 }
 
-/// Dimensões e layout
 pub mod layout {
-    /// Altura da breadcrumb
-    pub const BREADCRUMB_HEIGHT: u32 = 32;
-
-    /// Altura de cada item
-    pub const ITEM_HEIGHT: u32 = 48;
-
-    /// Largura do ícone
-    pub const ICON_SIZE: u32 = 32;
-
-    /// Padding horizontal
-    pub const PADDING_H: u32 = 16;
-
-    /// Padding vertical
-    pub const PADDING_V: u32 = 8;
-
-    /// Espaço entre ícone e texto
-    pub const ICON_TEXT_GAP: u32 = 12;
+    pub const TOOLBAR_HEIGHT: u32 = 44;
+    pub const LIST_HEADER_HEIGHT: u32 = 32;
+    pub const ROW_HEIGHT: u32 = 42;
+    pub const STATUS_HEIGHT: u32 = 28;
+    pub const SCROLLBAR_WIDTH: u32 = 18;
+    pub const SCROLLBAR_MIN_THUMB: u32 = 28;
 }

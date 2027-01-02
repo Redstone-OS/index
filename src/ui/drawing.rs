@@ -29,6 +29,34 @@ pub fn hline(buf: &mut [u32], buf_w: u32, x: u32, y: u32, w: u32, color: u32) {
     }
 }
 
+/// Desenha o ícone ARGB32 de 32x32 produzido pelo empacotador do Anvil.
+pub fn draw_folder_icon(buf: &mut [u32], buf_w: u32, x: u32, y: u32, pixels: &[u32]) {
+    const SIDE: u32 = 32;
+    for iy in 0..SIDE {
+        for ix in 0..SIDE {
+            let Some(&src) = pixels.get((iy * SIDE + ix) as usize) else { return };
+            let px = x + ix;
+            let py = y + iy;
+            if px >= buf_w { continue; }
+            let index = (py * buf_w + px) as usize;
+            let Some(dst) = buf.get_mut(index) else { continue };
+            let alpha = (src >> 24) & 0xff;
+            if alpha == 0 {
+                continue;
+            }
+            if alpha == 255 {
+                *dst = src;
+                continue;
+            }
+            let inverse = 255 - alpha;
+            let r = (((src >> 16) & 0xff) * alpha + ((*dst >> 16) & 0xff) * inverse) / 255;
+            let g = (((src >> 8) & 0xff) * alpha + ((*dst >> 8) & 0xff) * inverse) / 255;
+            let b = ((src & 0xff) * alpha + (*dst & 0xff) * inverse) / 255;
+            *dst = 0xff00_0000 | (r << 16) | (g << 8) | b;
+        }
+    }
+}
+
 /// Desenha um caractere simples (bitmap 8x8)
 pub fn draw_char(buf: &mut [u32], buf_w: u32, x: u32, y: u32, c: char, color: u32) {
     let bitmap = get_char_bitmap(c);
@@ -55,6 +83,16 @@ pub fn draw_text(buf: &mut [u32], buf_w: u32, x: u32, y: u32, text: &str, color:
         draw_char(buf, buf_w, cx, y, c, color);
         cx += 8;
     }
+}
+
+/// Desenha texto sem ultrapassar a largura horizontal disponível.
+pub fn draw_text_fit(buf: &mut [u32], buf_w: u32, x: u32, y: u32, text: &str, color: u32, max_width: u32) {
+    let max_chars = (max_width / 8) as usize;
+    let mut clipped = alloc::string::String::new();
+    for ch in text.chars().take(max_chars) {
+        clipped.push(ch);
+    }
+    draw_text(buf, buf_w, x, y, &clipped, color);
 }
 
 /// Obtém bitmap de um caractere (fonte básica 8x8)

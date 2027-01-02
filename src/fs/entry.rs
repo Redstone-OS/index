@@ -59,4 +59,8 @@ impl FileEntry {
             EntryType::Unknown => '❓',
         }
     }
+
+    pub fn is_executable(&self) -> bool {
+        self.entry_type == EntryType::Executable
+    }
 }
